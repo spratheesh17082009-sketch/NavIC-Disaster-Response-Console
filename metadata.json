@@ -1,0 +1,6 @@
+{
+  "name": "NavIC Disaster Response Console",
+  "description": "Agentic AI disaster assessment and emergency response console with ISRO NavIC regional navigation, open-source Leaflet mapping, pinhole camera georeferencing, and multi-agent resource planning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

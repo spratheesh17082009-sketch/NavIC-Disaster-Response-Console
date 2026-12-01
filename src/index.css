@@ -1,0 +1,119 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  :root {
+    --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+    --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --bg-canvas: #eef2f6;
+    --bg-surface: #ffffff;
+    --bg-subtle: #e6edf3;
+    --bg-command: #0b1622;
+    --ink-primary: #0f172a;
+    --ink-muted: #475569;
+    --border-hairline: #cbd5e1;
+    --accent-hydro: #0369a1;
+    --accent-alert: #c93a22;
+    --accent-amber: #d97706;
+    --accent-ok: #15803d;
+    --accent-shelter: #6d28d9;
+  }
+
+  :root[data-hc="true"] {
+    --bg-canvas: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f1f5f9;
+    --bg-command: #000000;
+    --ink-primary: #000000;
+    --ink-muted: #1e293b;
+    --border-hairline: #000000;
+    --accent-hydro: #003e7e;
+    --accent-alert: #990000;
+    --accent-amber: #7c4000;
+    --accent-ok: #005a2b;
+    --accent-shelter: #4c1d95;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--accent-hydro);
+    outline-offset: 2px;
+  }
+}
+
+/* Leaflet map container integration & custom accessible vector markers */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: #dbe6ec;
+}
+
+.navic-marker-icon {
+  background: transparent;
+  border: none;
+}
+
+@keyframes route-dash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes radar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes flow-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.navic-route-anim {
+  animation: route-dash 1.2s linear infinite;
+}
+
+.radar-sweep-anim {
+  transform-origin: center;
+  animation: radar-spin 4.5s linear infinite;
+}
+
+.dispatch-pulse-anim {
+  animation: flow-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
