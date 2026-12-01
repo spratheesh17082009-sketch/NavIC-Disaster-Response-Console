@@ -155,6 +155,7 @@ export interface AccuracyMetrics {
   count: number;
   meanErrorM: number;
   medianErrorM: number;
+  p95ErrorM: number;
   rmseMeters: number;
   within10mPct: number;
   meetsTarget: boolean;
@@ -167,6 +168,7 @@ export function evaluateGeoreferencingAccuracy(errorsM: readonly number[]): Accu
       count: 0,
       meanErrorM: 0,
       medianErrorM: 0,
+      p95ErrorM: 0,
       rmseMeters: 0,
       within10mPct: 0,
       meetsTarget: true,
@@ -179,11 +181,14 @@ export function evaluateGeoreferencingAccuracy(errorsM: readonly number[]): Accu
   const meanErrorM = sum / count;
   const medianErrorM =
     count % 2 === 1 ? sorted[(count - 1) / 2] : (sorted[count / 2 - 1] + sorted[count / 2]) / 2;
+  const p95Index = Math.min(count - 1, Math.floor(0.95 * (count - 1)));
+  const p95ErrorM = sorted[p95Index];
 
   return {
     count,
     meanErrorM: +meanErrorM.toFixed(2),
     medianErrorM: +medianErrorM.toFixed(2),
+    p95ErrorM: +p95ErrorM.toFixed(2),
     rmseMeters: +Math.sqrt(sumSq / count).toFixed(2),
     within10mPct: Math.round((100 * within10) / count),
     meetsTarget: meanErrorM <= 10.0,

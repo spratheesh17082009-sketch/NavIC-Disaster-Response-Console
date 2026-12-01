@@ -240,6 +240,49 @@ export const AVAILABLE_TEAMS: ResourceAllocation = {
   supply: 5,
 };
 
+export interface PriorityBreakdown {
+  peoplePts: number;
+  damagePts: number;
+  populationPts: number;
+  isolationPts: number;
+  facilityPts: number;
+  totalPts: number;
+}
+
+/**
+ * Explainable per-factor breakdown (sums to priority score out of 100):
+ * 30% people found + 25% building damage + 20% population + 15% isolation + 10% facility distance.
+ */
+export function computeZoneBreakdown(z: DisasterZone): PriorityBreakdown {
+  const peopleFactor = Math.min(1, z.peopleFound / 25);
+  const damageFactor = z.buildingsSeen > 0 ? z.buildingsDamaged / z.buildingsSeen : 0;
+  const popFactor = Math.min(1, z.populationThousands / 65);
+  const isoFactor = Math.min(1, Math.max(0, z.isolationFactor));
+  const facilityFactor = Math.min(1, z.nearestFacilityKm / 4.5);
+
+  const peoplePts = +(30 * peopleFactor).toFixed(1);
+  const damagePts = +(25 * damageFactor).toFixed(1);
+  const populationPts = +(20 * popFactor).toFixed(1);
+  const isolationPts = +(15 * isoFactor).toFixed(1);
+  const facilityPts = +(10 * facilityFactor).toFixed(1);
+  const totalPts = Math.round(
+    30 * peopleFactor +
+      25 * damageFactor +
+      20 * popFactor +
+      15 * isoFactor +
+      10 * facilityFactor,
+  );
+
+  return {
+    peoplePts,
+    damagePts,
+    populationPts,
+    isolationPts,
+    facilityPts,
+    totalPts,
+  };
+}
+
 /**
  * Priority Score = 30% people found + 25% building damage + 20% population
  *                + 15% isolation + 10% nearest facility distance

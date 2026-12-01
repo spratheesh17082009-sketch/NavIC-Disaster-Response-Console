@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { AlertTriangle, CheckCircle2, Film, RotateCcw, Sparkles, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Film, RotateCcw, Sparkles, Upload, Video } from 'lucide-react';
 import type { GeoreferencedDetection } from '../lib/georeference';
 import type { LanguageCode } from '../lib/i18n';
 import { TRANSLATIONS } from '../lib/i18n';
@@ -150,10 +150,21 @@ export function DroneFeedPanel({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [customVideoUrl, setCustomVideoUrl] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordNote, setRecordNote] = useState<string | null>(null);
   const [sliderPct, setSliderPct] = useState(50);
 
   const stateRef = useRef({ uavLat, uavLon, uavHeadingDeg, detections, paused });
   stateRef.current = { uavLat, uavLon, uavHeadingDeg, detections, paused };
+  const customVideoUrlRef = useRef<string | null>(null);
+  customVideoUrlRef.current = customVideoUrl;
+
+  useEffect(() => {
+    return () => {
+      if (customVideoUrlRef.current) URL.revokeObjectURL(customVideoUrlRef.current);
+    };
+  }, []);
 
   // Render Before / After comparison canvases once
   useEffect(() => {
@@ -161,10 +172,10 @@ export function DroneFeedPanel({
     if (afterCanvasRef.current) drawBeforeAfterCanvas(afterCanvasRef.current, true);
   }, []);
 
-  // Annotated UAV onboard canvas feed synchronized with NavIC coordinates
+  // Annotated UAV onboard canvas feed synchronized with NavIC coordinates (stops RAF cleanly when paused)
   useEffect(() => {
     const canvas = droneCanvasRef.current;
-    if (!canvas) return;
+    if (!canvas || customVideoUrl) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -173,10 +184,10 @@ export function DroneFeedPanel({
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const renderFrame = (ts: number) => {
-      rafId = requestAnimationFrame(renderFrame);
-      if (customVideoUrl) return;
-      if (stateRef.current.paused && lastDraw > 0) return;
-      if (ts - lastDraw < (reducedMotion ? 300 : 80)) return;
+      if (!stateRef.current.paused) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+      if (lastDraw > 0 && ts - lastDraw < (reducedMotion ? 300 : 80)) return;
       lastDraw = ts;
 
       const { uavLat: lat, uavLon: lon, uavHeadingDeg: hdg, detections: dets } = stateRef.current;
@@ -316,13 +327,56 @@ export function DroneFeedPanel({
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [customVideoUrl]);
+  }, [customVideoUrl, paused]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith('video/')) {
+      setUploadError('Please select a valid video file (MP4, WebM, or MOV).');
+      return;
+    }
+    if (file.size > 100 * 1024 * 1024) {
+      setUploadError('Selected video exceeds the 100 MB onboard limit.');
+      return;
+    }
+    setUploadError(null);
     if (customVideoUrl) URL.revokeObjectURL(customVideoUrl);
     setCustomVideoUrl(URL.createObjectURL(file));
+  };
+
+  const handleRecordAnnotatedClip = () => {
+    const canvas = droneCanvasRef.current;
+    if (!canvas || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      setRecordNote('Annotated clip recording requires MediaRecorder support in this browser.');
+      return;
+    }
+    setIsRecording(true);
+    setRecordNote('Recording 4s annotated UAV clip (.webm)...');
+    const stream = canvas.captureStream(20);
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm';
+    const recorder = new MediaRecorder(stream, { mimeType });
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `navic-annotated-uav-${Date.now()}.webm`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setIsRecording(false);
+      setRecordNote('Annotated UAV clip downloaded (.webm).');
+    };
+    recorder.start();
+    setTimeout(() => {
+      if (recorder.state === 'recording') recorder.stop();
+    }, 4000);
   };
 
   const handleAnalyzeSnapshot = () => {
@@ -331,8 +385,11 @@ export function DroneFeedPanel({
     onCaptureFrameForAi(dataUrl);
   };
 
+  const latestRecords = detections.slice(-6).reverse();
+
   return (
-    <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <div className="space-y-4">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold tracking-tight text-[var(--ink-primary)]">
@@ -350,6 +407,7 @@ export function DroneFeedPanel({
               controls
               autoPlay
               playsInline
+              aria-label="Uploaded local drone video playback"
               className="aspect-video w-full object-cover"
             />
           ) : (
@@ -363,6 +421,12 @@ export function DroneFeedPanel({
             />
           )}
         </div>
+
+        {uploadError && (
+          <div role="alert" className="mt-2 text-xs font-medium text-[var(--accent-alert)]">
+            {uploadError}
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
@@ -389,15 +453,27 @@ export function DroneFeedPanel({
           )}
 
           {!customVideoUrl && (
-            <button
-              type="button"
-              onClick={handleAnalyzeSnapshot}
-              disabled={aiLoading}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[var(--accent-hydro)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60 whitespace-nowrap cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {aiLoading ? 'Analyzing frame...' : 'Assess frame with Gemini AI'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleAnalyzeSnapshot}
+                disabled={aiLoading}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[var(--accent-hydro)] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                {aiLoading ? 'Analyzing frame...' : 'Assess frame with Gemini AI'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRecordAnnotatedClip}
+                disabled={isRecording}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+              >
+                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                {isRecording ? 'Recording clip...' : 'Export Annotated Clip'}
+              </button>
+            </>
           )}
 
           <input
@@ -414,6 +490,12 @@ export function DroneFeedPanel({
           <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           Live detections are projected from UAV NavIC pose into ground coordinates in real time.
         </p>
+
+        {recordNote && (
+          <p aria-live="polite" className="mt-1.5 text-xs font-medium text-[var(--accent-hydro)]">
+            {recordNote}
+          </p>
+        )}
 
         {geminiError && (
           <div
@@ -508,5 +590,58 @@ export function DroneFeedPanel({
         </p>
       </div>
     </section>
+
+      {/* Georeferenced Detection Records Table */}
+      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[var(--ink-primary)]">
+            Latest Georeferenced Detection Records
+          </h3>
+          <span className="text-xs font-mono-num text-[var(--ink-muted)]">
+            Object Class · Bounding Box (px) · NavIC WGS84 · Error Target ≤ 10 m
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-left text-xs font-mono-num">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] text-[var(--ink-muted)]">
+                <th className="py-1.5 pr-3">ID</th>
+                <th className="py-1.5 pr-3">Class</th>
+                <th className="py-1.5 pr-3">Bounding Box [u, v, w, h]</th>
+                <th className="py-1.5 pr-3">WGS84 Location</th>
+                <th className="py-1.5 pr-3 text-right">Error (m)</th>
+                <th className="py-1.5 text-right">Timestamp (UTC)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {latestRecords.map((rec) => (
+                <tr key={rec.id} className="border-b border-[var(--border-hairline)]/60 last:border-0">
+                  <td className="py-1.5 pr-3 font-semibold text-[var(--ink-primary)]">{rec.id}</td>
+                  <td className="py-1.5 pr-3 font-sans font-medium text-[var(--ink-primary)]">
+                    {rec.damaged ? 'Damaged building' : rec.cls}
+                  </td>
+                  <td className="py-1.5 pr-3 text-[var(--ink-muted)]">
+                    [{rec.bboxPx.join(', ')}]
+                  </td>
+                  <td className="py-1.5 pr-3 text-[var(--ink-primary)]">
+                    {rec.lat.toFixed(5)}°N, {rec.lon.toFixed(5)}°E
+                  </td>
+                  <td
+                    className={`py-1.5 pr-3 text-right font-semibold ${
+                      rec.errorMeters <= 10 ? 'text-[var(--accent-ok)]' : 'text-[var(--accent-alert)]'
+                    }`}
+                  >
+                    {rec.errorMeters.toFixed(1)} m
+                  </td>
+                  <td className="py-1.5 text-right text-[var(--ink-muted)]">
+                    {rec.timestamp.slice(11, 19)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   );
 }

@@ -12,16 +12,34 @@ import {
 import {
   AVAILABLE_TEAMS,
   computeSafeResponseRoute,
-  INITIAL_ZONES,
   rankAndAllocateZones,
-  type DisasterZone,
 } from './src/lib/planner';
+import {
+  parseBase64Image,
+  sanitizeZones,
+  validateGeoreferencePayload,
+  validateObserverCoords,
+} from './src/lib/validation';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+// Lightweight per-IP rate limiter for AI inference route (15 req / 60s)
+const aiRateBuckets = new Map<string, number[]>();
+function isAiRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (aiRateBuckets.get(ip) ?? []).filter((ts) => now - ts < 60_000);
+  if (recent.length >= 15) {
+    aiRateBuckets.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  aiRateBuckets.set(ip, recent);
+  return false;
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -36,13 +54,21 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function isFiniteNumber(v: unknown): v is number {
-  return typeof v === 'number' && Number.isFinite(v);
+function createSecurityHeadersMiddleware() {
+  return (_req: Request, res: Response, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  };
 }
 
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(createSecurityHeadersMiddleware());
   app.use(express.json({ limit: '3mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -54,55 +80,25 @@ async function startServer() {
   });
 
   app.post('/api/navic/fix', (req: Request, res: Response) => {
-    const { lat = 13.012, lon = 80.236, altM = 90 } = req.body ?? {};
-    if (
-      !isFiniteNumber(lat) ||
-      lat < -90 ||
-      lat > 90 ||
-      !isFiniteNumber(lon) ||
-      lon < -180 ||
-      lon > 180 ||
-      !isFiniteNumber(altM) ||
-      altM < 0 ||
-      altM > 50000
-    ) {
-      res.status(400).json({ error: 'Invalid observer coordinates or altitude.' });
+    const validated = validateObserverCoords(req.body);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
       return;
     }
-    res.json(computeNavicFix(lat, lon, altM));
+    res.json(computeNavicFix(validated.lat, validated.lon, validated.altM));
   });
 
   app.post('/api/georeference', (req: Request, res: Response) => {
-    const { uPx, vPx, pose } = req.body ?? {};
-    if (!isFiniteNumber(uPx) || !isFiniteNumber(vPx) || !pose || typeof pose !== 'object') {
-      res.status(400).json({ error: 'uPx, vPx, and pose are required.' });
-      return;
-    }
-    const p = pose as Partial<UavPose>;
-    if (
-      !isFiniteNumber(p.latDeg) ||
-      !isFiniteNumber(p.lonDeg) ||
-      !isFiniteNumber(p.altAglMeters) ||
-      p.altAglMeters <= 1 ||
-      !isFiniteNumber(p.rollDeg) ||
-      !isFiniteNumber(p.pitchDeg) ||
-      !isFiniteNumber(p.yawDeg)
-    ) {
-      res.status(400).json({ error: 'Invalid UAV pose parameters.' });
+    const validated = validateGeoreferencePayload(req.body);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
       return;
     }
 
     const projected = projectPixelToWgs84(
-      uPx,
-      vPx,
-      {
-        latDeg: p.latDeg,
-        lonDeg: p.lonDeg,
-        altAglMeters: p.altAglMeters,
-        rollDeg: p.rollDeg,
-        pitchDeg: p.pitchDeg,
-        yawDeg: p.yawDeg,
-      },
+      validated.uPx,
+      validated.vPx,
+      validated.pose,
       DEFAULT_UAV_INTRINSICS,
     );
     res.json({
@@ -112,46 +108,21 @@ async function startServer() {
   });
 
   app.post('/api/plan', (req: Request, res: Response) => {
-    const rawZones = Array.isArray(req.body?.zones) ? req.body.zones : INITIAL_ZONES;
-    const sanitizedZones: DisasterZone[] = rawZones
-      .slice(0, 20)
-      .map((z: Partial<DisasterZone>, idx: number) => ({
-        id: typeof z.id === 'string' ? z.id.slice(0, 8) : `Z${idx}`,
-        name: typeof z.name === 'string' ? z.name.slice(0, 80) : `Zone ${idx + 1}`,
-        lat: isFiniteNumber(z.lat) ? z.lat : 13.01,
-        lon: isFiniteNumber(z.lon) ? z.lon : 80.23,
-        radiusM: isFiniteNumber(z.radiusM) ? Math.max(50, Math.min(5000, z.radiusM)) : 400,
-        populationThousands: isFiniteNumber(z.populationThousands)
-          ? Math.max(0, z.populationThousands)
-          : 20,
-        isolationFactor: isFiniteNumber(z.isolationFactor)
-          ? Math.max(0, Math.min(1, z.isolationFactor))
-          : 0.5,
-        nearestFacilityKm: isFiniteNumber(z.nearestFacilityKm)
-          ? Math.max(0.1, z.nearestFacilityKm)
-          : 2.0,
-        priorWeight: isFiniteNumber(z.priorWeight) ? Math.max(0.1, z.priorWeight) : 1.0,
-        baseDamageRate: isFiniteNumber(z.baseDamageRate)
-          ? Math.max(0, Math.min(1, z.baseDamageRate))
-          : 0.3,
-        peopleFound: isFiniteNumber(z.peopleFound) ? Math.max(0, Math.round(z.peopleFound)) : 0,
-        buildingsSeen: isFiniteNumber(z.buildingsSeen)
-          ? Math.max(0, Math.round(z.buildingsSeen))
-          : 0,
-        buildingsDamaged: isFiniteNumber(z.buildingsDamaged)
-          ? Math.max(0, Math.round(z.buildingsDamaged))
-          : 0,
-        vehiclesFound: isFiniteNumber(z.vehiclesFound)
-          ? Math.max(0, Math.round(z.vehiclesFound))
-          : 0,
-      }));
-
+    const sanitizedZones = sanitizeZones(req.body?.zones);
     const ranked = rankAndAllocateZones(sanitizedZones, AVAILABLE_TEAMS);
     const route = ranked.length > 0 ? computeSafeResponseRoute(ranked[0]) : [];
     res.json({ ranked, route });
   });
 
   app.post('/api/agent/assess', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (isAiRateLimited(clientIp)) {
+      res.status(429).json({
+        error: 'Too many AI assessment requests. Please wait a few seconds before retrying.',
+      });
+      return;
+    }
+
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -167,25 +138,22 @@ async function startServer() {
       return;
     }
 
+    const safeZones = sanitizeZones(zones).slice(0, 6);
+    const safeNavic = navic && typeof navic === 'object' ? navic : {};
+    const safeAccuracy = accuracy && typeof accuracy === 'object' ? accuracy : {};
+
     try {
       const promptText = `You are the multi-agent coordinator for an ISRO NavIC-enabled Disaster Assessment & Response Console covering the Chennai Adyar/Velachery flood basin.
 Analyze the live operational telemetry below (and attached UAV/disaster image if provided) and output concise, actionable, explainable emergency decisions for first responders.
 
-Zone Metrics: ${JSON.stringify(zones.slice(0, 6))}
-NavIC GNSS Telemetry: ${JSON.stringify(navic ?? {})}
-Georeferencing Accuracy: ${JSON.stringify(accuracy ?? {})}`;
+Zone Metrics: ${JSON.stringify(safeZones)}
+NavIC GNSS Telemetry: ${JSON.stringify(safeNavic)}
+Georeferencing Accuracy: ${JSON.stringify(safeAccuracy)}`;
 
       const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
-      if (typeof imageBase64 === 'string' && imageBase64.startsWith('data:image/')) {
-        const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageBase64);
-        if (match) {
-          parts.push({
-            inlineData: {
-              mimeType: match[1],
-              data: match[2],
-            },
-          });
-        }
+      const parsedImage = parseBase64Image(imageBase64);
+      if (parsedImage) {
+        parts.push({ inlineData: parsedImage });
       }
       parts.push({ text: promptText });
 

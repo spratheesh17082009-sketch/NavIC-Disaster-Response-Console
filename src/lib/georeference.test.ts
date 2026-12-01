@@ -81,3 +81,29 @@ test('GeoJSON and CSV exporters produce valid structured output', () => {
   assert.ok(lines[0].includes('latitude,longitude'));
   assert.ok(lines[1].includes('13.016500,80.241500'));
 });
+
+test('Accuracy evaluator handles empty list and computes P95 metric accurately', () => {
+  const empty = evaluateGeoreferencingAccuracy([]);
+  assert.equal(empty.count, 0);
+  assert.equal(empty.p95ErrorM, 0);
+  assert.equal(empty.meetsTarget, true);
+
+  const sample = evaluateGeoreferencingAccuracy([1.2, 2.5, 3.1, 4.0, 5.5, 6.2, 7.8, 8.9, 9.4, 14.0]);
+  assert.equal(sample.within10mPct, 90);
+  assert.ok(sample.p95ErrorM >= 8.9 && sample.p95ErrorM <= 14.0);
+  assert.equal(sample.meetsTarget, true);
+});
+
+test('Oblique pitch shifts projected ground point forward along UAV heading', () => {
+  const pitchedNorth = projectPixelToWgs84(960, 540, {
+    latDeg: 13.012,
+    lonDeg: 80.236,
+    altAglMeters: 90,
+    rollDeg: 0,
+    pitchDeg: 10,
+    yawDeg: 0,
+  });
+  assert.ok(pitchedNorth.groundNorthM > 10);
+  assert.ok(pitchedNorth.lat > 13.012);
+});
+

@@ -1,5 +1,5 @@
 import { Bot, CheckCircle2, AlertTriangle } from 'lucide-react';
-import type { RankedZone } from '../lib/planner';
+import { computeZoneBreakdown, type RankedZone } from '../lib/planner';
 import type { LanguageCode } from '../lib/i18n';
 import { TRANSLATIONS } from '../lib/i18n';
 
@@ -53,6 +53,8 @@ export function PriorityAndAgentsPanel({
   onOpenMap,
 }: PriorityAndAgentsPanelProps) {
   const t = TRANSLATIONS[lang];
+  const explainedZone = rankedZones.find((z) => z.id === selectedZoneId) || rankedZones[0];
+  const breakdown = explainedZone ? computeZoneBreakdown(explainedZone) : null;
 
   return (
     <div className="space-y-4">
@@ -193,6 +195,42 @@ export function PriorityAndAgentsPanel({
             Score = 30% people found + 25% building damage + 20% population + 15% isolation + 10%
             distance to nearest hospital/shelter.
           </p>
+
+          {explainedZone && breakdown && (
+            <div
+              aria-label="Explainable priority score breakdown"
+              className="mt-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3 text-xs"
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-semibold text-[var(--ink-primary)]">
+                <span>Explainable Score Breakdown: {explainedZone.name}</span>
+                <span className="font-mono-num text-[var(--accent-hydro)]">
+                  Total {breakdown.totalPts} / 100
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 font-mono-num">
+                <div className="rounded bg-[var(--bg-surface)] px-2 py-1.5">
+                  <span className="block text-[var(--ink-muted)] font-sans">People (30%)</span>
+                  <strong>{breakdown.peoplePts}</strong>
+                </div>
+                <div className="rounded bg-[var(--bg-surface)] px-2 py-1.5">
+                  <span className="block text-[var(--ink-muted)] font-sans">Damage (25%)</span>
+                  <strong>{breakdown.damagePts}</strong>
+                </div>
+                <div className="rounded bg-[var(--bg-surface)] px-2 py-1.5">
+                  <span className="block text-[var(--ink-muted)] font-sans">Pop. (20%)</span>
+                  <strong>{breakdown.populationPts}</strong>
+                </div>
+                <div className="rounded bg-[var(--bg-surface)] px-2 py-1.5">
+                  <span className="block text-[var(--ink-muted)] font-sans">Isolation (15%)</span>
+                  <strong>{breakdown.isolationPts}</strong>
+                </div>
+                <div className="rounded bg-[var(--bg-surface)] px-2 py-1.5">
+                  <span className="block text-[var(--ink-muted)] font-sans">Hospital (10%)</span>
+                  <strong>{breakdown.facilityPts}</strong>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Agentic AI Pipeline + Server-Side Gemini Assessment */}

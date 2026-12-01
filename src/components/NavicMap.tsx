@@ -28,6 +28,22 @@ export type LegendLayerKey =
   | 'route'
   | 'drone';
 
+type SymbolKind =
+  | 'person'
+  | 'vehicle'
+  | 'building'
+  | 'damaged'
+  | 'floodWater'
+  | 'floodRoad'
+  | 'openRoad'
+  | 'hosp'
+  | 'shel'
+  | 'base'
+  | 'topZone'
+  | 'otherZone'
+  | 'route'
+  | 'drone';
+
 interface NavicMapProps {
   mode: MapBackgroundMode;
   onModeChange: (mode: MapBackgroundMode) => void;
@@ -39,11 +55,112 @@ interface NavicMapProps {
   uavLat: number;
   uavLon: number;
   uavHeadingDeg: number;
+  uavTrail: [number, number][];
   navicFix: NavicFixTelemetry;
   hiddenLayers: Set<LegendLayerKey>;
   onToggleLayer: (key: LegendLayerKey) => void;
   lang: LanguageCode;
   highContrast: boolean;
+}
+
+function LegendSymbol({ kind }: { kind: SymbolKind }) {
+  switch (kind) {
+    case 'person':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.5" fill="#d97706" stroke="#0f172a" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'vehicle':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 1.5L14.5 8L8 14.5L1.5 8Z" fill="#0284c7" stroke="#0f172a" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'building':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="11" height="11" fill="#ffffff" stroke="#0f172a" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'damaged':
+      return (
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+          <rect x="2" y="2" width="14" height="14" fill="#c93a22" stroke="#0f172a" strokeWidth="1.6" />
+          <path d="M5 5L13 13M13 5L5 13" stroke="#ffffff" strokeWidth="1.8" />
+        </svg>
+      );
+    case 'floodWater':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="#bae6fd" stroke="#0369a1" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'floodRoad':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M1 8H15" stroke="#c93a22" strokeWidth="3" strokeDasharray="3 2" />
+        </svg>
+      );
+    case 'openRoad':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M1 8H15" stroke="#475569" strokeWidth="3" />
+        </svg>
+      );
+    case 'hosp':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="7" fill="#15803d" />
+          <text x="8" y="11.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">
+            H
+          </text>
+        </svg>
+      );
+    case 'shel':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="7" fill="#6d28d9" />
+          <text x="8" y="11.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">
+            S
+          </text>
+        </svg>
+      );
+    case 'base':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="7" fill="#0f172a" />
+          <text x="8" y="11.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">
+            R
+          </text>
+        </svg>
+      );
+    case 'topZone':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" fill="none" stroke="#c93a22" strokeWidth="2.5" />
+        </svg>
+      );
+    case 'otherZone':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" fill="none" stroke="#475569" strokeWidth="1.6" strokeDasharray="2 2" />
+        </svg>
+      );
+    case 'route':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2 13L14 3" stroke="#15803d" strokeWidth="2.6" strokeDasharray="4 2" />
+        </svg>
+      );
+    case 'drone':
+      return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="2" y="2" width="12" height="12" fill="none" stroke="#0369a1" strokeDasharray="2 2" />
+          <circle cx="8" cy="8" r="2.5" fill="#0f172a" />
+        </svg>
+      );
+  }
 }
 
 function createProceduralFallbackTileLayer(variant: 'map' | 'sat' | 'sar'): L.GridLayer {
@@ -57,7 +174,6 @@ function createProceduralFallbackTileLayer(variant: 'map' | 'sat' | 'sar'): L.Gr
       if (!ctx) return tile;
 
       if (variant === 'sar') {
-        // Synthetic Aperture Radar (EOS-04 / RISAT) C-band backscatter texture
         ctx.fillStyle = '#333a40';
         ctx.fillRect(0, 0, size.x, size.y);
         let seed = ((coords.x * 73856093) ^ (coords.y * 19349663) ^ (coords.z * 83492791)) >>> 0;
@@ -65,16 +181,15 @@ function createProceduralFallbackTileLayer(variant: 'map' | 'sat' | 'sar'): L.Gr
           seed = (seed * 1664525 + 1013904223) >>> 0;
           return seed / 4294967296;
         };
-        for (let i = 0; i < 420; i++) {
+        for (let i = 0; i < 320; i++) {
           const lum = 24 + Math.floor(rand() * 44);
           ctx.fillStyle = `rgba(${lum},${lum + 4},${lum + 6},0.45)`;
           ctx.fillRect(rand() * size.x, rand() * size.y, 4 + rand() * 14, 3 + rand() * 10);
         }
-        // Subtle radar speckle & range grid
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
         ctx.lineWidth = 1;
         ctx.strokeRect(0, 0, size.x, size.y);
-        for (let i = 0; i < 650; i++) {
+        for (let i = 0; i < 400; i++) {
           ctx.fillStyle = `rgba(255,255,255,${(rand() * 0.2).toFixed(2)})`;
           ctx.fillRect(rand() * size.x, rand() * size.y, 1.5, 1.5);
         }
@@ -96,17 +211,89 @@ function createProceduralFallbackTileLayer(variant: 'map' | 'sat' | 'sar'): L.Gr
   return new (LayerClass as unknown as new () => L.GridLayer)();
 }
 
-function detectionIconSvg(cls: 'person' | 'vehicle' | 'building', damaged: boolean): string {
+function createDetectionMarkerElement(cls: 'person' | 'vehicle' | 'building', damaged: boolean): HTMLElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', damaged ? '18' : '16');
+  svg.setAttribute('height', damaged ? '18' : '16');
+  svg.setAttribute('viewBox', damaged ? '0 0 18 18' : '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+
   if (damaged) {
-    return `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="2" y="2" width="14" height="14" fill="#c93a22" stroke="#0f172a" stroke-width="1.6"/><path d="M5 5L13 13M13 5L5 13" stroke="#ffffff" stroke-width="1.8"/></svg>`;
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', '2');
+    rect.setAttribute('y', '2');
+    rect.setAttribute('width', '14');
+    rect.setAttribute('height', '14');
+    rect.setAttribute('fill', '#c93a22');
+    rect.setAttribute('stroke', '#0f172a');
+    rect.setAttribute('stroke-width', '1.6');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M5 5L13 13M13 5L5 13');
+    path.setAttribute('stroke', '#ffffff');
+    path.setAttribute('stroke-width', '1.8');
+    svg.append(rect, path);
+  } else if (cls === 'person') {
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', '8');
+    circle.setAttribute('cy', '8');
+    circle.setAttribute('r', '5.5');
+    circle.setAttribute('fill', '#d97706');
+    circle.setAttribute('stroke', '#0f172a');
+    circle.setAttribute('stroke-width', '1.6');
+    svg.append(circle);
+  } else if (cls === 'vehicle') {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M8 1.5L14.5 8L8 14.5L1.5 8Z');
+    path.setAttribute('fill', '#0284c7');
+    path.setAttribute('stroke', '#0f172a');
+    path.setAttribute('stroke-width', '1.6');
+    svg.append(path);
+  } else {
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', '2.5');
+    rect.setAttribute('y', '2.5');
+    rect.setAttribute('width', '11');
+    rect.setAttribute('height', '11');
+    rect.setAttribute('fill', '#ffffff');
+    rect.setAttribute('stroke', '#0f172a');
+    rect.setAttribute('stroke-width', '1.6');
+    svg.append(rect);
   }
-  if (cls === 'person') {
-    return `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="#d97706" stroke="#0f172a" stroke-width="1.6"/></svg>`;
-  }
-  if (cls === 'vehicle') {
-    return `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L14.5 8L8 14.5L1.5 8Z" fill="#0284c7" stroke="#0f172a" stroke-width="1.6"/></svg>`;
-  }
-  return `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" fill="#ffffff" stroke="#0f172a" stroke-width="1.6"/></svg>`;
+
+  return svg as unknown as HTMLElement;
+}
+
+function createZoneChipElement(labelText: string, isTop: boolean): HTMLElement {
+  const span = document.createElement('span');
+  span.textContent = labelText;
+  span.style.display = 'inline-block';
+  span.style.background = isTop ? '#c93a22' : '#0f172a';
+  span.style.color = '#ffffff';
+  span.style.font = "700 11px/1.2 'Plus Jakarta Sans',sans-serif";
+  span.style.padding = '3px 7px';
+  span.style.borderRadius = '4px';
+  span.style.whiteSpace = 'nowrap';
+  span.style.border = '1.5px solid #ffffff';
+  span.style.boxShadow = '0 1px 3px rgba(0,0,0,0.35)';
+  return span;
+}
+
+function createFacilityBadgeElement(code: string, bg: string): HTMLElement {
+  const div = document.createElement('div');
+  div.textContent = code;
+  div.style.width = '24px';
+  div.style.height = '24px';
+  div.style.borderRadius = '999px';
+  div.style.background = bg;
+  div.style.color = '#ffffff';
+  div.style.border = '2px solid #ffffff';
+  div.style.display = 'flex';
+  div.style.alignItems = 'center';
+  div.style.justifyContent = 'center';
+  div.style.font = "700 11px 'Plus Jakarta Sans',sans-serif";
+  div.style.boxShadow = '0 1px 4px rgba(0,0,0,0.35)';
+  return div;
 }
 
 export function NavicMap({
@@ -120,6 +307,7 @@ export function NavicMap({
   uavLat,
   uavLon,
   uavHeadingDeg,
+  uavTrail,
   navicFix,
   hiddenLayers,
   onToggleLayer,
@@ -130,7 +318,10 @@ export function NavicMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayerGroupRef = useRef<L.LayerGroup | null>(null);
-  const overlayGroupRef = useRef<L.LayerGroup | null>(null);
+  const staticLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const zonesRouteGroupRef = useRef<L.LayerGroup | null>(null);
+  const detectionsGroupRef = useRef<L.LayerGroup | null>(null);
+  const detectionMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const droneGroupRef = useRef<L.LayerGroup | null>(null);
   const onSelectZoneRef = useRef(onSelectZone);
   onSelectZoneRef.current = onSelectZone;
@@ -163,20 +354,19 @@ export function NavicMap({
       attributionControl: true,
     });
 
-    const baseGroup = L.layerGroup().addTo(map);
-    const overlayGroup = L.layerGroup().addTo(map);
-    const droneGroup = L.layerGroup().addTo(map);
-
+    baseLayerGroupRef.current = L.layerGroup().addTo(map);
+    staticLayerGroupRef.current = L.layerGroup().addTo(map);
+    zonesRouteGroupRef.current = L.layerGroup().addTo(map);
+    detectionsGroupRef.current = L.layerGroup().addTo(map);
+    droneGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
-    baseLayerGroupRef.current = baseGroup;
-    overlayGroupRef.current = overlayGroup;
-    droneGroupRef.current = droneGroup;
 
-    // Ensure Leaflet recalculates layout after initial paint
+    const markersMap = detectionMarkersRef.current;
     const timer = setTimeout(() => map.invalidateSize(), 150);
 
     return () => {
       clearTimeout(timer);
+      markersMap.clear();
       map.remove();
       mapRef.current = null;
     };
@@ -189,45 +379,36 @@ export function NavicMap({
     baseGroup.clearLayers();
 
     if (mode === 'sar') {
-      // ISRO EOS-04 / Sentinel-1 style procedural SAR backscatter layer
       createProceduralFallbackTileLayer('sar').addTo(baseGroup);
       return;
     }
 
-    // Add resilient procedural base first so offline sandboxes still have crisp map grid
     createProceduralFallbackTileLayer(mode).addTo(baseGroup);
 
     if (mode === 'map') {
-      const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors · NavIC Regional Frame',
         crossOrigin: true,
-      });
-      osm.on('tileerror', () => {
-        // Fallback procedural canvas layer remains visible underneath
-      });
-      osm.addTo(baseGroup);
+      }).addTo(baseGroup);
     } else if (mode === 'sat') {
-      const esriSat = L.tileLayer(
+      L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         {
           maxZoom: 19,
           attribution: 'Esri World Imagery (Open Access) · NavIC Georeferenced',
           crossOrigin: true,
         },
-      );
-      esriSat.on('tileerror', () => {});
-      esriSat.addTo(baseGroup);
+      ).addTo(baseGroup);
     }
   }, [mode]);
 
-  // Render geospatial overlays (flood polygon, roads, zones, facilities, route, detections)
+  // Static geospatial overlays (flood polygon, roads, critical facilities) — only redraw on mode/layer/contrast changes
   useEffect(() => {
-    const group = overlayGroupRef.current;
+    const group = staticLayerGroupRef.current;
     if (!group) return;
     group.clearLayers();
 
-    // Flood inundation extent polygon
     L.polygon(FLOOD_EXTENT_POLYGON as [number, number][], {
       color: mode === 'sar' ? '#38bdf8' : '#0369a1',
       weight: 2,
@@ -237,7 +418,6 @@ export function NavicMap({
       .bindTooltip('Flood inundation extent (NavIC + SAR boundary)', { sticky: true })
       .addTo(group);
 
-    // Road network
     for (const seg of ROAD_SEGMENTS) {
       if (seg.flooded && hiddenLayers.has('froad')) continue;
       L.polyline(seg.coords, {
@@ -250,7 +430,31 @@ export function NavicMap({
         .addTo(group);
     }
 
-    // Priority & monitored zones
+    for (const fac of FACILITIES) {
+      const layerKey = fac.kind === 'hospital' ? 'hosp' : fac.kind === 'shelter' ? 'shel' : 'base';
+      if (hiddenLayers.has(layerKey)) continue;
+
+      const bg =
+        fac.kind === 'hospital' ? '#15803d' : fac.kind === 'shelter' ? '#6d28d9' : '#0f172a';
+      L.marker([fac.lat, fac.lon], {
+        icon: L.divIcon({
+          className: 'navic-marker-icon',
+          html: createFacilityBadgeElement(fac.code, bg),
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        }),
+      })
+        .bindTooltip(`${fac.name} (${fac.lat.toFixed(4)}°N, ${fac.lon.toFixed(4)}°E)`)
+        .addTo(group);
+    }
+  }, [mode, hiddenLayers, highContrast]);
+
+  // Priority zones & safe response corridor
+  useEffect(() => {
+    const group = zonesRouteGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+
     const topZoneId = zones[0]?.id;
     for (const z of zones) {
       const isTop = z.id === topZoneId;
@@ -273,16 +477,12 @@ export function NavicMap({
         { direction: 'top' },
       );
 
-      // Clean zone label marker
       L.marker([z.lat + 0.0046, z.lon], {
         interactive: true,
+        alt: `${z.id}: ${z.name}`,
         icon: L.divIcon({
           className: 'navic-marker-icon',
-          html: `<button type="button" style="background:${
-            isTop ? '#c93a22' : '#0f172a'
-          };color:#fff;font:700 11px/1.2 'Plus Jakarta Sans',sans-serif;padding:3px 7px;border-radius:4px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.35);cursor:pointer;">${z.id}: ${
-            z.name.split(' ')[0]
-          }</button>`,
+          html: createZoneChipElement(`${z.id}: ${z.name.split(' ')[0]}`, isTop),
           iconSize: [96, 22],
           iconAnchor: [48, 11],
         }),
@@ -291,7 +491,6 @@ export function NavicMap({
         .addTo(group);
     }
 
-    // Safe response route avoiding flooded corridors
     if (!hiddenLayers.has('route') && routeCoords.length >= 2) {
       L.polyline(routeCoords, {
         color: '#15803d',
@@ -302,56 +501,66 @@ export function NavicMap({
         .bindTooltip('Suggested flood-free response corridor from Relief Base', { sticky: true })
         .addTo(group);
     }
+  }, [zones, selectedZoneId, routeCoords, hiddenLayers]);
 
-    // Critical facilities (Hospitals, Shelters, Relief Base)
-    for (const fac of FACILITIES) {
-      const layerKey = fac.kind === 'hospital' ? 'hosp' : fac.kind === 'shelter' ? 'shel' : 'base';
-      if (hiddenLayers.has(layerKey)) continue;
+  // Incremental detection marker updates (avoids tearing down 120 DOM nodes every tick)
+  useEffect(() => {
+    const group = detectionsGroupRef.current;
+    if (!group) return;
 
-      const bg =
-        fac.kind === 'hospital' ? '#15803d' : fac.kind === 'shelter' ? '#6d28d9' : '#0f172a';
-      L.marker([fac.lat, fac.lon], {
-        icon: L.divIcon({
-          className: 'navic-marker-icon',
-          html: `<div style="width:24px;height:24px;border-radius:999px;background:${bg};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font:700 11px 'Plus Jakarta Sans',sans-serif;box-shadow:0 1px 4px rgba(0,0,0,0.35);">${fac.code}</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-        }),
-      })
-        .bindTooltip(`${fac.name} (${fac.lat.toFixed(4)}°N, ${fac.lon.toFixed(4)}°E)`)
-        .addTo(group);
-    }
+    const visibleSlice = detections.slice(-120);
+    const keepIds = new Set<string>();
 
-    // Live NavIC-georeferenced detections (last 120 for map clarity)
-    for (const d of detections.slice(-120)) {
+    for (const d of visibleSlice) {
       const key: LegendLayerKey = d.damaged ? 'damaged' : d.cls;
       if (hiddenLayers.has(key)) continue;
+      keepIds.add(d.id);
 
-      L.marker([d.lat, d.lon], {
-        icon: L.divIcon({
-          className: 'navic-marker-icon',
-          html: detectionIconSvg(d.cls, d.damaged),
-          iconSize: [18, 18],
-          iconAnchor: [9, 9],
-        }),
-      })
-        .bindTooltip(
+      if (!detectionMarkersRef.current.has(d.id)) {
+        const marker = L.marker([d.lat, d.lon], {
+          icon: L.divIcon({
+            className: 'navic-marker-icon',
+            html: createDetectionMarkerElement(d.cls, d.damaged),
+            iconSize: [18, 18],
+            iconAnchor: [9, 9],
+          }),
+        }).bindTooltip(
           `${d.damaged ? 'Damaged building' : d.cls} · ${(d.confidence * 100).toFixed(
             0,
           )}% conf · Err ${d.errorMeters.toFixed(1)} m · NavIC ${d.lat.toFixed(5)}, ${d.lon.toFixed(
             5,
           )}`,
-        )
-        .addTo(group);
+        );
+        marker.addTo(group);
+        detectionMarkersRef.current.set(d.id, marker);
+      }
     }
-  }, [zones, selectedZoneId, routeCoords, detections, hiddenLayers, mode, highContrast]);
 
-  // Update live UAV marker & camera footprint on NavIC coordinates
+    for (const [id, marker] of detectionMarkersRef.current.entries()) {
+      if (!keepIds.has(id)) {
+        group.removeLayer(marker);
+        detectionMarkersRef.current.delete(id);
+      }
+    }
+  }, [detections, hiddenLayers]);
+
+  // Update live UAV marker, camera footprint & post-mission NavIC flight path trail
   useEffect(() => {
     const dGroup = droneGroupRef.current;
     if (!dGroup) return;
     dGroup.clearLayers();
     if (hiddenLayers.has('drone')) return;
+
+    if (uavTrail.length >= 2) {
+      L.polyline(uavTrail, {
+        color: '#0ea5e9',
+        weight: 2.5,
+        opacity: 0.75,
+        dashArray: '4 4',
+      })
+        .bindTooltip('UAV-01 Post-Mission NavIC Flight Path', { sticky: true })
+        .addTo(dGroup);
+    }
 
     const dLat = 0.0022;
     const dLon = 0.0034;
@@ -369,10 +578,20 @@ export function NavicMap({
       },
     ).addTo(dGroup);
 
+    const droneDot = document.createElement('div');
+    droneDot.style.width = '16px';
+    droneDot.style.height = '16px';
+    droneDot.style.borderRadius = '999px';
+    droneDot.style.background = '#0f172a';
+    droneDot.style.border = '2.5px solid #ffffff';
+    droneDot.style.boxShadow = '0 0 0 2px #0369a1';
+    droneDot.style.transform = `rotate(${uavHeadingDeg}deg)`;
+
     L.marker([uavLat, uavLon], {
+      alt: 'UAV-01 live location',
       icon: L.divIcon({
         className: 'navic-marker-icon',
-        html: `<div style="width:16px;height:16px;border-radius:999px;background:#0f172a;border:2.5px solid #ffffff;box-shadow:0 0 0 2px #0369a1;transform:rotate(${uavHeadingDeg}deg);"></div>`,
+        html: droneDot,
         iconSize: [16, 16],
         iconAnchor: [8, 8],
       }),
@@ -383,7 +602,7 @@ export function NavicMap({
         }`,
       )
       .addTo(dGroup);
-  }, [uavLat, uavLon, uavHeadingDeg, hiddenLayers, navicFix.hdop]);
+  }, [uavLat, uavLon, uavHeadingDeg, uavTrail, hiddenLayers, navicFix.hdop]);
 
   const activeZone = zones.find((z) => z.id === selectedZoneId) || zones[0];
   const topZone = zones[0];
@@ -394,79 +613,41 @@ export function NavicMap({
       key?: LegendLayerKey;
       label: string;
       count?: number;
-      icon: string;
+      symbol: SymbolKind;
     }>;
   }> = [
     {
       title: t.grpDetected,
       items: [
-        { key: 'person', label: t.personFound, count: counts.person, icon: detectionIconSvg('person', false) },
-        { key: 'vehicle', label: t.vehicleFound, count: counts.vehicle, icon: detectionIconSvg('vehicle', false) },
-        { key: 'building', label: t.buildingLabel, count: counts.building, icon: detectionIconSvg('building', false) },
-        { key: 'damaged', label: t.damagedBuilding, count: counts.damaged, icon: detectionIconSvg('building', true) },
+        { key: 'person', label: t.personFound, count: counts.person, symbol: 'person' },
+        { key: 'vehicle', label: t.vehicleFound, count: counts.vehicle, symbol: 'vehicle' },
+        { key: 'building', label: t.buildingLabel, count: counts.building, symbol: 'building' },
+        { key: 'damaged', label: t.damagedBuilding, count: counts.damaged, symbol: 'damaged' },
       ],
     },
     {
       title: t.grpWaterRoads,
       items: [
-        {
-          label: t.floodWater,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="#bae6fd" stroke="#0369a1" stroke-width="1.5"/></svg>`,
-        },
-        {
-          key: 'froad',
-          label: t.floodedRoad,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8H15" stroke="#c93a22" stroke-width="3" stroke-dasharray="3 2"/></svg>`,
-        },
-        {
-          label: t.openRoad,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 8H15" stroke="#475569" stroke-width="3"/></svg>`,
-        },
+        { label: t.floodWater, symbol: 'floodWater' },
+        { key: 'froad', label: t.floodedRoad, symbol: 'floodRoad' },
+        { label: t.openRoad, symbol: 'openRoad' },
       ],
     },
     {
       title: t.grpFacilities,
       items: [
-        {
-          key: 'hosp',
-          label: t.hospital,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#15803d"/><text x="8" y="11.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">H</text></svg>`,
-        },
-        {
-          key: 'shel',
-          label: t.shelter,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#6d28d9"/><text x="8" y="11.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">S</text></svg>`,
-        },
-        {
-          key: 'base',
-          label: t.reliefBase,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#0f172a"/><text x="8" y="11.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">R</text></svg>`,
-        },
+        { key: 'hosp', label: t.hospital, symbol: 'hosp' },
+        { key: 'shel', label: t.shelter, symbol: 'shel' },
+        { key: 'base', label: t.reliefBase, symbol: 'base' },
       ],
     },
     {
       title: t.grpResponse,
       items: [
-        {
-          key: 'top',
-          label: t.topZone,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#c93a22" stroke-width="2.5"/></svg>`,
-        },
-        {
-          key: 'zone',
-          label: t.otherZone,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="2 2"/></svg>`,
-        },
-        {
-          key: 'route',
-          label: t.suggestedRoute,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 13L14 3" stroke="#15803d" stroke-width="2.6" stroke-dasharray="4 2"/></svg>`,
-        },
-        {
-          key: 'drone',
-          label: t.droneFov,
-          icon: `<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#0369a1" stroke-dasharray="2 2"/><circle cx="8" cy="8" r="2.5" fill="#0f172a"/></svg>`,
-        },
+        { key: 'top', label: t.topZone, symbol: 'topZone' },
+        { key: 'zone', label: t.otherZone, symbol: 'otherZone' },
+        { key: 'route', label: t.suggestedRoute, symbol: 'route' },
+        { key: 'drone', label: t.droneFov, symbol: 'drone' },
       ],
     },
   ];
@@ -523,7 +704,7 @@ export function NavicMap({
             ref={containerRef}
             data-testid="navic-leaflet-map"
             className="h-[420px] w-full overflow-hidden rounded-lg border border-[var(--border-hairline)]"
-            aria-label="Interactive open-source Leaflet map showing NavIC georeferenced flood zones, roads, and detections"
+            aria-label="Interactive open-source Leaflet map showing NavIC georeferenced flood zones, roads, UAV flight trail, and detections"
           />
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
             <span>
@@ -577,10 +758,9 @@ export function NavicMap({
                         ) : (
                           <span className="inline-block h-4 w-4" aria-hidden="true" />
                         )}
-                        <span
-                          className="inline-flex h-4 w-4 shrink-0 items-center justify-center"
-                          dangerouslySetInnerHTML={{ __html: item.icon }}
-                        />
+                        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                          <LegendSymbol kind={item.symbol} />
+                        </span>
                         <span className="text-[var(--ink-primary)]">{item.label}</span>
                       </span>
                       {typeof item.count === 'number' && (

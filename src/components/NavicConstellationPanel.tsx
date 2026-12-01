@@ -264,10 +264,14 @@ export function NavicConstellationPanel({
                 </span>
               </div>
             </div>
-            <div className="flex shrink-0 gap-4 text-xs font-mono-num">
+            <div className="flex flex-wrap shrink-0 gap-4 text-xs font-mono-num">
               <div className="whitespace-nowrap">
                 <span className="block text-[var(--ink-muted)]">Median</span>
                 <strong>{accuracy.medianErrorM.toFixed(1)} m</strong>
+              </div>
+              <div className="whitespace-nowrap">
+                <span className="block text-[var(--ink-muted)]">P95</span>
+                <strong>{accuracy.p95ErrorM.toFixed(1)} m</strong>
               </div>
               <div className="whitespace-nowrap">
                 <span className="block text-[var(--ink-muted)]">RMSE</span>

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   AVAILABLE_TEAMS,
   computeSafeResponseRoute,
+  computeZoneBreakdown,
   computeZoneScore,
   INITIAL_ZONES,
   rankAndAllocateZones,
@@ -38,8 +39,29 @@ test('Resource allocation conserves total available fleet exactly', () => {
 });
 
 test('Safe response route starts at NDRF Relief Base and reaches target zone', () => {
-  const target = INITIAL_ZONES[2]; // Low Colony (Velachery)
-  const route = computeSafeResponseRoute(target);
-  assert.ok(route.length >= 3);
-  assert.deepEqual(route[route.length - 1], [target.lat, target.lon]);
+  for (const target of INITIAL_ZONES) {
+    const route = computeSafeResponseRoute(target);
+    assert.ok(route.length >= 3);
+    assert.deepEqual(route[route.length - 1], [target.lat, target.lon]);
+  }
 });
+
+test('Explainable priority breakdown matches total score weights accurately', () => {
+  const zone = {
+    ...INITIAL_ZONES[0],
+    peopleFound: 25,
+    buildingsSeen: 10,
+    buildingsDamaged: 10,
+    populationThousands: 65,
+    isolationFactor: 1,
+    nearestFacilityKm: 4.5,
+  };
+  const breakdown = computeZoneBreakdown(zone);
+  assert.equal(breakdown.peoplePts, 30);
+  assert.equal(breakdown.damagePts, 25);
+  assert.equal(breakdown.populationPts, 20);
+  assert.equal(breakdown.isolationPts, 15);
+  assert.equal(breakdown.facilityPts, 10);
+  assert.equal(breakdown.totalPts, 100);
+});
+
